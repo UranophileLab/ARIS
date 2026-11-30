@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# ARIS — Automated Repository & APK Security Inspector
+# Copyright (C) 2026 UranophileLab
+# SPDX-License-Identifier: GPL-3.0-or-later
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+DIST_BIN="$ROOT_DIR/cli/build/install/aris/bin/aris"
+
+if [ -z "${JAVA_HOME:-}" ] || [ ! -x "${JAVA_HOME}/bin/java" ]; then
+    if command -v java >/dev/null 2>&1; then
+        JAVA_BIN="$(command -v java)"
+        export JAVA_HOME="$(cd "$(dirname "$JAVA_BIN")/.." && pwd)"
+    else
+        for candidate in /app/extra/jbr "$HOME"/.jdks/temurin-21 "$HOME"/.jdks/openjdk-27 /usr/lib/jvm/default-java; do
+            if [ -x "$candidate/bin/java" ]; then
+                export JAVA_HOME="$candidate"
+                break
+            fi
+        done
+    fi
+fi
+
+NEEDS_BUILD=0
+if [ ! -x "$DIST_BIN" ]; then
+    NEEDS_BUILD=1
+elif find "$ROOT_DIR/scanner-core/src" "$ROOT_DIR/backend/src" "$ROOT_DIR/cli/src" \
+    "$ROOT_DIR/scanner-core/build.gradle.kts" "$ROOT_DIR/backend/build.gradle.kts" "$ROOT_DIR/cli/build.gradle.kts" \
+    -type f -newer "$DIST_BIN" -print -quit 2>/dev/null | grep -q .; then
+    NEEDS_BUILD=1
+fi
+
+if [ "$NEEDS_BUILD" -eq 1 ]; then
+    "$ROOT_DIR/gradlew" -p "$ROOT_DIR" :cli:installDist --quiet
+fi
+
+exec "$DIST_BIN" "$@"
